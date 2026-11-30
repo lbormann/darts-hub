@@ -1,3 +1,8 @@
+## b2.0.2.9
+### Darts-Hub 2.0
+- Fehlende Pfade stoppen den Umstieg nicht mehr. Ein gemeinsamer Hinweis nennt die betroffenen Einstellungen. Mitgelieferte PixelIt-Vorlagen können nach einem Ordnerumzug wiedergefunden werden.
+- Missing paths no longer stop migration. A single notice lists affected settings. Bundled PixelIt templates can be found again after moving the installation folder.
+
 ## b2.0.2.8
 ### Darts-Hub 2.0
 - Beim Umstieg kann ein vorhandener Hub 2 nach Bestätigung ersetzt werden. Die Brücke sichert die bisherigen Daten samt Schlüsseln und stellt sie bei einem fehlgeschlagenen Umstieg wieder her.

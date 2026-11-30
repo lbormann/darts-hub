@@ -15,13 +15,23 @@ namespace darts_hub.control;
 internal static class AutomaticV2Upgrade
 {
     internal static async Task<bool> RunAsync(string source, bool terminal, IProgress<string>? progress,
-        Func<IReadOnlyList<string>, Task<bool>> confirmReplacement)
+        Func<IReadOnlyList<string>, Task<bool>> confirmReplacement, Func<string, Task>? showNotice = null)
     {
         var marker = Path.Combine(source, ".dartshub-v2-handoff");
         if (!File.Exists(marker))
         {
-            return await UpgradeToV2.UpgradeAsync(source, terminal, progress,
-                confirmReplacement: confirmReplacement) != null;
+            var result = await UpgradeToV2.UpgradeAsync(source, terminal, progress,
+                confirmReplacement: confirmReplacement);
+            if (result?.MissingPathsNotice is { } notice)
+            {
+                try
+                {
+                    if (showNotice != null) await showNotice(notice);
+                    else if (terminal) Console.WriteLine(notice);
+                }
+                catch (Exception ex) { Trace.WriteLine("Could not display the migration notice: " + ex.GetType().Name); }
+            }
+            return result != null;
         }
 
         var executable = Path.Combine(UpgradeToV2.DefaultInstallation(), UpgradeToV2.ExecutableRelativePath());
@@ -98,7 +108,8 @@ internal static class AutomaticV2Upgrade
                 // MainWindow has not started any v1 extensions.
                 var migrated = await RunAsync(source, terminal: false, new Progress<string>(message => status.Text = message),
                     async paths => await MessageBoxHelper.ShowMessageBox(window, "Darts-Hub 2.0", ReplacementPrompt(paths),
-                        Icon.Warning, ButtonEnum.YesNo, width: 580) == ButtonResult.Yes);
+                        Icon.Warning, ButtonEnum.YesNo, width: 580) == ButtonResult.Yes,
+                    notice => MessageBoxHelper.ShowMessageBox(window, "Darts-Hub 2.0", notice, Icon.Info, width: 580));
                 if (!migrated)
                 {
                     OpenHub1();

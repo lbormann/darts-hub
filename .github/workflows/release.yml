@@ -15,7 +15,7 @@ on:
 
 # Enable migration only for the designated Hub 1 beta.
 env:
-  DartsHubMigrationRelease: ${{ github.repository == 'lbormann/darts-hub' && (github.ref == 'refs/tags/b2.0.2.8' || (github.event_name == 'workflow_dispatch' && inputs.tag_name == 'b2.0.2.8')) }}
+  DartsHubMigrationRelease: ${{ github.repository == 'lbormann/darts-hub' && (github.ref == 'refs/tags/b2.0.2.9' || (github.event_name == 'workflow_dispatch' && inputs.tag_name == 'b2.0.2.9')) }}
 
 permissions:
   contents: write
@@ -295,7 +295,7 @@ jobs:
   create-release:
     needs: [extract-changelog, build-macos, build-windows, build-linux]
     runs-on: ubuntu-latest
-    if: ${{ !startsWith(github.ref, 'refs/tags/a') && inputs.tag_name != 'b2.0.2.7' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/a') && inputs.tag_name != 'b2.0.2.7' && inputs.tag_name != 'b2.0.2.8' }}
     steps:
       - uses: actions/checkout@v4
         if: env.DartsHubMigrationRelease == 'true'

@@ -24,7 +24,7 @@ namespace darts_hub.control
 
         // Increase for new build ..
 #if V2_MIGRATION_RELEASE
-        public static readonly string version = "b2.0.2.8";
+        public static readonly string version = "b2.0.2.9";
 #else
         public static readonly string version = "v2.0.2.6";
 #endif

@@ -17,7 +17,7 @@ namespace DartsHub.V1Upgrade;
 public static class UpgradeToV2
 {
     public const string Repository = "Peschi90/Darts-Hub-2.0";
-    public const string TargetRelease = "v0.1.0-beta.69";
+    public const string TargetRelease = "v0.1.0-beta.70";
     public const int Protocol = 2;
     const string ReadyFileVariable = "DARTSHUB_V1_HANDOFF_READY_FILE";
     public static string ExecutableRelativePath() => OperatingSystem.IsWindows() ? "DartsHub.exe" :
@@ -76,7 +76,9 @@ public static class UpgradeToV2
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(executable)!};
         foreach(var arg in args)info.ArgumentList.Add(arg);return info;
     }
-    public static async Task<string?> UpgradeAsync(string source, bool terminal = false,
+    public sealed record MigrationResult(string InstalledPath, string? MissingPathsNotice);
+
+    public static async Task<MigrationResult?> UpgradeAsync(string source, bool terminal = false,
         IProgress<string>? progress = null, CancellationToken ct = default,
         Func<IReadOnlyList<string>, Task<bool>>? confirmReplacement = null)
     {
@@ -153,6 +155,7 @@ public static class UpgradeToV2
             var report = JsonNode.Parse(File.ReadAllText(Path.Combine(data, "migration-report.json")));
             if (report?["protocol"]?.GetValue<int>() != Protocol || report["ready"]?.GetValue<bool>() != true)
                 throw new InvalidDataException("The offline import did not produce a valid report.");
+            var missingPathsNotice = FormatMissingPaths(report["skippedPaths"] as JsonArray);
             foreach (var warning in report["warnings"]?.AsArray() ?? new JsonArray())
                 progress?.Report("Hinweis / Notice: " + warning?.GetValue<string>());
             foreach (var entry in Directory.EnumerateFileSystemEntries(package))
@@ -174,7 +177,7 @@ public static class UpgradeToV2
             foreach (var destination in destinations.Where(destination => destination.HasBackup))
                 progress?.Report("Sicherung / Backup: " + destination.BackupPath);
             using (File.Open(Path.Combine(source, ".dartshub-v2-handoff"), FileMode.CreateNew)) { }
-            return installed;
+            return new(installed, missingPathsNotice);
         }
         catch (Exception error)
         {
@@ -204,6 +207,16 @@ public static class UpgradeToV2
             throw new IOException(reportLocation, error);
         }
         finally { child?.Dispose(); }
+    }
+
+    internal static string? FormatMissingPaths(JsonArray? paths)
+    {
+        var settings = paths?.OfType<JsonObject>()
+            .Select(path => $"{path["App"]} · {path["Argument"]}")
+            .Distinct().ToArray() ?? Array.Empty<string>();
+        return settings.Length == 0 ? null :
+            "Diese Pfade konnten nicht übernommen werden. / These paths could not be migrated." +
+            Environment.NewLine + string.Join(Environment.NewLine, settings);
     }
 
     static void EnsureHub2Stopped()
