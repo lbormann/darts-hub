@@ -1,5 +1,6 @@
 // Drop into the .NET 6 v1 project; use SharpCompress 0.48.0 or newer.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Diagnostics;
@@ -75,15 +76,24 @@ public static class UpgradeToV2
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(executable)!};
         foreach(var arg in args)info.ArgumentList.Add(arg);return info;
     }
-    public static async Task<string> UpgradeAsync(string source, bool terminal = false,
-        IProgress<string>? progress = null, CancellationToken ct = default)
+    public static async Task<string?> UpgradeAsync(string source, bool terminal = false,
+        IProgress<string>? progress = null, CancellationToken ct = default,
+        Func<IReadOnlyList<string>, Task<bool>>? confirmReplacement = null)
     {
         var rid = Runtime();
         source=Path.GetFullPath(source);var target=DefaultInstallation();
         var data=OperatingSystem.IsMacOS()?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DartsHub"):target;
-        if(Directory.Exists(target)||Directory.Exists(data))throw new IOException("A v2 destination already exists; nothing overwritten.");
         if(!File.Exists(Path.Combine(source,"config.json"))||!File.Exists(Path.Combine(source,"apps-downloadable.json")))throw new IOException("Not a v1 configuration folder.");
         var operation = Guid.NewGuid().ToString("N");
+        var destinations = (target == data ? new[] { data } : new[] { data, target })
+            .Select(path => new MigrationDestination(path, source, operation)).ToArray();
+        var occupied = destinations.Where(destination => destination.Existed).Select(destination => destination.Path).ToArray();
+        if (occupied.Length > 0)
+        {
+            if (confirmReplacement == null)
+                throw new IOException("An existing Hub 2 directory requires confirmation: " + string.Join(", ", occupied));
+            if (!await confirmReplacement(occupied)) return null;
+        }
         var work=Path.Combine(Path.GetDirectoryName(target)!,".dartshub-v1-upgrade-"+operation);Directory.CreateDirectory(work);
         // Keep the private, uniquely named download cache for diagnosis. Never recursively delete a computed installation path.
         using var http=new HttpClient();http.DefaultRequestHeaders.UserAgent.ParseAdd("DartsHub-V1Upgrade/2");
@@ -113,19 +123,19 @@ public static class UpgradeToV2
         var relative = ExecutableRelativePath();
         var executable=Path.Combine(package,relative);if(!File.Exists(executable))throw new InvalidDataException("Executable missing.");
         if(!OperatingSystem.IsWindows()) {using var chmod=Process.Start(Start("/bin/chmod","u+x",executable))!;await chmod.WaitForExitAsync(ct);if(chmod.ExitCode!=0)throw new IOException("chmod failed.");}
-        var dataReserved = false;
-        var targetReserved = false;
+        using var migrationLock = File.Open(Path.Combine(Path.GetDirectoryName(target)!, ".dartshub-v1-upgrade.lock"),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         Process? child = null;
         try
         {
             ct.ThrowIfCancellationRequested();
-            ReserveDirectory(data, operation);
-            dataReserved = true;
-            if (target != data)
+            foreach (var destination in destinations) destination.VerifyUnchanged();
+            if (occupied.Length > 0)
             {
-                ReserveDirectory(target, operation);
-                targetReserved = true;
+                EnsureHub2Stopped();
+                progress?.Report("Vorhandenen Hub 2 sichern / Backing up existing Hub 2");
             }
+            foreach (var destination in destinations) destination.Prepare();
             progress?.Report("Konfiguration und Medien übernehmen / Migrating settings and media");
             using (var migration = Process.Start(Start(executable, "--migrate-v1", "--source", source,
                 "--destination", data, "--final-directory", data)) ?? throw new IOException("Could not start migration."))
@@ -161,37 +171,131 @@ public static class UpgradeToV2
             progress?.Report("Ersten Start prüfen / Confirming first startup");
             child = Process.Start(start) ?? throw new IOException("Could not start v2.");
             await WaitForStartupAsync(child, readyFile, ct);
+            foreach (var destination in destinations.Where(destination => destination.HasBackup))
+                progress?.Report("Sicherung / Backup: " + destination.BackupPath);
             using (File.Open(Path.Combine(source, ".dartshub-v2-handoff"), FileMode.CreateNew)) { }
             return installed;
         }
         catch (Exception error)
         {
-            try
+            var recoveryErrors = new List<Exception>();
+            try { if (child != null) await StopProcessAsync(child); }
+            catch (Exception recoveryError) { recoveryErrors.Add(recoveryError); }
+            if (recoveryErrors.Count == 0)
             {
-                if (child != null) await StopProcessAsync(child);
-                if (targetReserved) Directory.Move(target, FailedDirectory(target, operation));
-                if (dataReserved) Directory.Move(data, FailedDirectory(data, operation));
+                foreach (var destination in Enumerable.Reverse(destinations))
+                {
+                    try { destination.RollBack(); }
+                    catch (Exception recoveryError) { recoveryErrors.Add(recoveryError); }
+                }
             }
-            catch (Exception recoveryError)
+            if (recoveryErrors.Count > 0)
             {
-                throw new IOException("The upgrade stopped and the incomplete v2 directories could not be moved. Check the v2 installation and migration report.",
-                    new AggregateException(error, recoveryError));
+                var backups = string.Join(Environment.NewLine, destinations.Where(destination => destination.HasBackup)
+                    .Select(destination => destination.BackupPath));
+                throw new IOException("Wiederherstellung unvollständig / Restore incomplete." + Environment.NewLine + backups,
+                    new AggregateException(new[] { error }.Concat(recoveryErrors)));
             }
-            if (!dataReserved) throw;
-            throw new IOException("The upgrade stopped. Check the preserved migration report in " + FailedDirectory(data, operation), error);
+            if (!destinations.Any(destination => destination.Prepared)) throw;
+            var failedReport = Path.Combine(destinations[0].FailedPath, "migration-report.json");
+            var reportLocation = File.Exists(failedReport)
+                ? "Migrationsbericht / Migration report: " + failedReport
+                : "Kein Migrationsbericht erstellt. / No migration report was created.";
+            throw new IOException(reportLocation, error);
         }
         finally { child?.Dispose(); }
     }
 
-    static void ReserveDirectory(string destination, string operation)
+    static void EnsureHub2Stopped()
     {
-        var pending = destination + ".v1-migration-pending-" + operation;
-        Directory.CreateDirectory(pending);
-        try { Directory.Move(pending, destination); }
-        finally { if (Directory.Exists(pending)) Directory.Delete(pending); }
+        foreach (var name in new[] { "DartsHub", "DartsHub.Gui", "DartsHub.Api", "DartsHub.App", "DartsHub.Tui" })
+        {
+            var processes = Process.GetProcessesByName(name);
+            try
+            {
+                if (processes.Any(process => !process.HasExited))
+                    throw new IOException("Darts-Hub 2.0 zuerst beenden. / Close Darts-Hub 2.0 first.");
+            }
+            finally { foreach (var process in processes) process.Dispose(); }
+        }
     }
 
-    static string FailedDirectory(string directory, string operation) => directory + ".v1-migration-failed-" + operation;
+    internal sealed class MigrationDestination
+    {
+        private readonly string _pendingPath;
+        public string Path { get; }
+        public string BackupPath { get; }
+        public string FailedPath { get; }
+        public bool Existed { get; }
+        public bool HasBackup { get; private set; }
+        public bool Prepared { get; private set; }
+
+        public MigrationDestination(string destination, string source, string operation)
+        {
+            Path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(destination));
+            source = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(source));
+            var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            bool Within(string path, string parent) => path.Equals(parent, comparison) ||
+                path.StartsWith(System.IO.Path.EndsInDirectorySeparator(parent) ? parent : parent + System.IO.Path.DirectorySeparatorChar, comparison);
+            if (Within(source, Path) || Within(Path, source))
+                throw new IOException("Hub-1- und Hub-2-Ordner überschneiden sich. / Hub 1 and Hub 2 folders overlap.");
+            InspectDirectory(source);
+            Existed = InspectDirectory(Path);
+            BackupPath = Path + ".v1-migration-backup-" + operation;
+            FailedPath = Path + ".v1-migration-failed-" + operation;
+            _pendingPath = Path + ".v1-migration-pending-" + operation;
+        }
+
+        public void VerifyUnchanged()
+        {
+            if (InspectDirectory(Path) != Existed)
+                throw new IOException("Der Hub-2-Ordner hat sich geändert. / The Hub 2 destination changed: " + Path);
+        }
+
+        public void Prepare()
+        {
+            VerifyUnchanged();
+            if (Existed)
+            {
+                Directory.Move(Path, BackupPath);
+                HasBackup = true;
+            }
+            Directory.CreateDirectory(_pendingPath);
+            try
+            {
+                Directory.Move(_pendingPath, Path);
+                Prepared = true;
+            }
+            finally { if (Directory.Exists(_pendingPath)) Directory.Delete(_pendingPath); }
+        }
+
+        public void RollBack()
+        {
+            if (Prepared) Directory.Move(Path, FailedPath);
+            if (HasBackup)
+            {
+                Directory.Move(BackupPath, Path);
+                HasBackup = false;
+            }
+        }
+
+        static bool InspectDirectory(string path)
+        {
+            var exists = true;
+            for (var directory = new DirectoryInfo(path); directory != null; directory = directory.Parent)
+            {
+                try
+                {
+                    var attributes = File.GetAttributes(directory.FullName);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0 || (attributes & FileAttributes.Directory) == 0)
+                        throw new IOException("Nur reguläre Ordner verwenden. / Use regular directories: " + directory.FullName);
+                }
+                catch (FileNotFoundException) { exists = false; }
+                catch (DirectoryNotFoundException) { exists = false; }
+            }
+            return exists;
+        }
+    }
 
     static async Task StopProcessAsync(Process process)
     {

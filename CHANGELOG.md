@@ -1,3 +1,8 @@
+## b2.0.2.8
+### Darts-Hub 2.0
+- Beim Umstieg kann ein vorhandener Hub 2 nach Bestätigung ersetzt werden. Die Brücke sichert die bisherigen Daten samt Schlüsseln und stellt sie bei einem fehlgeschlagenen Umstieg wieder her.
+- During migration, an existing Hub 2 setup can be replaced after confirmation. The bridge backs up its data and keys and restores them if migration fails.
+
 ## b2.0.2.7
 ### Darts-Hub 2.0
 - Betatester können unter Windows, Linux und macOS auf x64 und ARM64 beim Neustart zu Darts-Hub 2.0 wechseln. Das Update erhält die alten Dateien und bestätigt den Wechsel nach dem ersten Start.

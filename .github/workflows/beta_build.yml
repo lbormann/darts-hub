@@ -277,7 +277,7 @@ jobs:
 
   # CREATE RELEASE
   create-release:
-    if: github.ref_name != 'b2.0.2.7' && inputs.tag_name != 'b2.0.2.7'
+    if: github.ref_name != 'b2.0.2.8' && inputs.tag_name != 'b2.0.2.8' && inputs.tag_name != 'b2.0.2.7'
     needs: [extract-changelog, build-macos, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:

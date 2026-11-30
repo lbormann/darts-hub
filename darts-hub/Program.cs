@@ -77,6 +77,9 @@ namespace darts_hub
                 return false;
 
             var command = args[0].ToLowerInvariant();
+#if V2_MIGRATION_RELEASE
+            if (command == "--migrate-to-v2") return true;
+#endif
             
             // Commands that need user input
             return command == "--export-params" || 
@@ -140,7 +143,7 @@ namespace darts_hub
                     try
                     {
                         await control.AutomaticV2Upgrade.RunAsync(control.Helper.GetAppBasePath(), terminal: true,
-                            new Progress<string>(Console.WriteLine));
+                            new Progress<string>(Console.WriteLine), control.AutomaticV2Upgrade.ConfirmInTerminal);
                         return 0;
                     }
                     catch (Exception ex) when (ex is PlatformNotSupportedException or System.IO.IOException)
