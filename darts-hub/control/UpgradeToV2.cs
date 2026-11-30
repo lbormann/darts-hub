@@ -17,7 +17,7 @@ namespace DartsHub.V1Upgrade;
 public static class UpgradeToV2
 {
     public const string Repository = "Peschi90/Darts-Hub-2.0";
-    public const string TargetRelease = "v0.1.0-beta.70";
+    public const string TargetRelease = "v0.1.0-beta.71";
     public const int Protocol = 2;
     const string ReadyFileVariable = "DARTSHUB_V1_HANDOFF_READY_FILE";
     public static string ExecutableRelativePath() => OperatingSystem.IsWindows() ? "DartsHub.exe" :
@@ -76,7 +76,7 @@ public static class UpgradeToV2
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(executable)!};
         foreach(var arg in args)info.ArgumentList.Add(arg);return info;
     }
-    public sealed record MigrationResult(string InstalledPath, string? MissingPathsNotice);
+    public sealed record MigrationResult(string InstalledPath, string? Notice);
 
     public static async Task<MigrationResult?> UpgradeAsync(string source, bool terminal = false,
         IProgress<string>? progress = null, CancellationToken ct = default,
@@ -177,7 +177,9 @@ public static class UpgradeToV2
             foreach (var destination in destinations.Where(destination => destination.HasBackup))
                 progress?.Report("Sicherung / Backup: " + destination.BackupPath);
             using (File.Open(Path.Combine(source, ".dartshub-v2-handoff"), FileMode.CreateNew)) { }
-            return new(installed, missingPathsNotice);
+            var autostartNotice = await TransferAutostartAsync(installed, source);
+            return new(installed, missingPathsNotice == null ? autostartNotice :
+                autostartNotice == null ? missingPathsNotice : missingPathsNotice + Environment.NewLine + Environment.NewLine + autostartNotice);
         }
         catch (Exception error)
         {
@@ -207,6 +209,22 @@ public static class UpgradeToV2
             throw new IOException(reportLocation, error);
         }
         finally { child?.Dispose(); }
+    }
+
+    private static async Task<string?> TransferAutostartAsync(string installed, string source)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            using var process = Process.Start(Start(installed, "--migrate-v1-autostart", "--source", source))
+                ?? throw new IOException("Could not start the autostart transfer.");
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { await StopProcessAsync(process); throw; }
+            if (process.ExitCode == 0) return null;
+        }
+        catch (Exception ex) { Trace.WriteLine("Could not transfer Hub 1 autostart: " + ex.GetType().Name); }
+        return "Der Autostart konnte nicht übernommen werden. Prüfe den bisherigen Eintrag und den Hub-2-Autostart. / " +
+            "Autostart could not be transferred. Check the original entry and the Hub 2 autostart setting.";
     }
 
     internal static string? FormatMissingPaths(JsonArray? paths)

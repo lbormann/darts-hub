@@ -22,7 +22,7 @@ internal static class AutomaticV2Upgrade
         {
             var result = await UpgradeToV2.UpgradeAsync(source, terminal, progress,
                 confirmReplacement: confirmReplacement);
-            if (result?.MissingPathsNotice is { } notice)
+            if (result?.Notice is { } notice)
             {
                 try
                 {

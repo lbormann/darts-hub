@@ -1,3 +1,8 @@
+## b2.0.2.10
+### Darts-Hub 2.0
+- Nach einem erfolgreichen Umstieg wechselt ein vorhandener Benutzer-Autostart von Hub 1 zu Hub 2.
+- After a successful upgrade, an existing Hub 1 user autostart entry transfers to Hub 2.
+
 ## b2.0.2.9
 ### Darts-Hub 2.0
 - Fehlende Pfade stoppen den Umstieg nicht mehr. Ein gemeinsamer Hinweis nennt die betroffenen Einstellungen. Mitgelieferte PixelIt-Vorlagen können nach einem Ordnerumzug wiedergefunden werden.
