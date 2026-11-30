@@ -6,12 +6,16 @@ on:
       - 'v*' # Automatischer Trigger bei v-Tags (z.B. v1.0.0, v1.2.3)
       - 'b*' # Automatischer Trigger bei b-Tags (z.B. b1.0.0-beta, b1.2.3-alpha)
       - 'a*' # Automatischer Trigger bei a-Tags (z.B. a1.0.0) - nur Artifacts, kein Release
-  workflow_dispatch: # Ermöglicht manuellen Start
+  workflow_dispatch: # ErmÃ¶glicht manuellen Start
     inputs:
       tag_name:
         description: 'Tag name for the release (e.g., v1.0.0 or b1.0.0-beta)'
         required: true
         type: string
+
+# Enable migration only for the designated Hub 1 beta.
+env:
+  DartsHubMigrationRelease: ${{ github.repository == 'lbormann/darts-hub' && (github.ref == 'refs/tags/b2.0.2.7' || (github.event_name == 'workflow_dispatch' && inputs.tag_name == 'b2.0.2.7')) }}
 
 permissions:
   contents: write
@@ -38,14 +42,14 @@ jobs:
           fi
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           
-          # Prüfe ob es sich um eine Prerelease handelt (Tag beginnt mit 'b')
+          # PrÃ¼fe ob es sich um eine Prerelease handelt (Tag beginnt mit 'b')
           if [[ "${VERSION}" =~ ^b.* ]]; then
             echo "is_prerelease=true" >> $GITHUB_OUTPUT
           else
             echo "is_prerelease=false" >> $GITHUB_OUTPUT
           fi
           
-          # Extrahiere Changelog für die spezifische Version (CRLF/BOM-sicher, toleriert Leerzeichen)
+          # Extrahiere Changelog fÃ¼r die spezifische Version (CRLF/BOM-sicher, toleriert Leerzeichen)
           if [ -f "CHANGELOG.md" ]; then
             CHANGELOG=$(awk -v ver="$VERSION" '
               NR==1 { sub(/^\xef\xbb\xbf/, "") }  # entferne UTF-8 BOM falls vorhanden
@@ -293,8 +297,15 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ !startsWith(github.ref, 'refs/tags/a') }}
     steps:
+      - uses: actions/checkout@v4
+        if: env.DartsHubMigrationRelease == 'true'
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
+
+      - name: Verify the bridge archives and the pinned Hub 2 release
+        if: env.DartsHubMigrationRelease == 'true'
+        run: python3 .github/scripts/validate-migration-release.py
 
       - name: Determine release info
         id: release_info
@@ -331,7 +342,7 @@ jobs:
           
           EOF
           
-          # Füge BETA-Warnung hinzu, wenn es sich um eine Prerelease handelt
+          # FÃ¼ge BETA-Warnung hinzu, wenn es sich um eine Prerelease handelt
           if [ "${{ needs.extract-changelog.outputs.is_prerelease }}" = "true" ]; then
             cat >> release_body.md << 'EOF'
           > **?? BETA VERSION WARNING**  
@@ -366,9 +377,9 @@ jobs:
           - **ARM64**: [darts-hub-linux-arm64.zip](https://github.com/${{ github.repository }}/releases/download/${{ steps.release_info.outputs.tag_name }}/darts-hub-linux-arm64.zip)
           EOF
           
-          # Ersetze ${CHANGELOG_CONTENT} mit dem tatsächlichen Inhalt
+          # Ersetze ${CHANGELOG_CONTENT} mit dem tatsÃ¤chlichen Inhalt
           if [ -f "changelog-content/changelog.txt" ]; then
-            # Verwende Python für saubere Text-Ersetzung
+            # Verwende Python fÃ¼r saubere Text-Ersetzung
             python3 << 'PYTHON_SCRIPT'
           import re
           
@@ -383,7 +394,7 @@ jobs:
           # Ersetze Placeholder
           release_body = release_body.replace('${CHANGELOG_CONTENT}', changelog_content)
           
-          # Schreibe zurück
+          # Schreibe zurÃ¼ck
           with open('release_body.md', 'w', encoding='utf-8') as f:
               f.write(release_body)
           PYTHON_SCRIPT
@@ -392,12 +403,14 @@ jobs:
           fi
 
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_info.outputs.tag_name }}
           name: ${{ steps.release_info.outputs.release_name }}
           body_path: release_body.md
-          draft: false
+          target_commitish: ${{ github.sha }}
+          draft: ${{ env.DartsHubMigrationRelease == 'true' }}
+          fail_on_unmatched_files: true
           prerelease: ${{ needs.extract-changelog.outputs.is_prerelease == 'true' }}
           files: |
             darts-hub-macOS-x64/darts-hub-macOS-x64.zip
@@ -409,3 +422,9 @@ jobs:
             darts-hub-linux-x64/darts-hub-linux-x64.zip
             darts-hub-linux-arm/darts-hub-linux-arm.zip
             darts-hub-linux-arm64/darts-hub-linux-arm64.zip
+      - name: Publish the complete migration beta
+        if: env.DartsHubMigrationRelease == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRIDGE_TAG: ${{ steps.release_info.outputs.tag_name }}
+        run: gh release edit "$BRIDGE_TAG" --draft=false --prerelease --latest=false

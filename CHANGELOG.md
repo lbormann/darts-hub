@@ -1,4 +1,9 @@
-﻿## v2.0.2.6
+## b2.0.2.7
+### Darts-Hub 2.0
+- Betatester können unter Windows, Linux und macOS auf x64 und ARM64 beim Neustart zu Darts-Hub 2.0 wechseln. Das Update erhält die alten Dateien und bestätigt den Wechsel nach dem ersten Start.
+- Beta testers on Windows, Linux and macOS x64 and ARM64 can move to Darts-Hub 2.0 on restart. The update preserves the old files and confirms the migration after the first launch.
+
+## v2.0.2.6
 ### Darts-Caller
     - version Update because of autodarts domain changes.
 

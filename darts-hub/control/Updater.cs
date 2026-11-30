@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -23,7 +23,11 @@ namespace darts_hub.control
         // ATTRIBUTES
 
         // Increase for new build ..
+#if V2_MIGRATION_RELEASE
+        public static readonly string version = "b2.0.2.7";
+#else
         public static readonly string version = "v2.0.2.6";
+#endif
         //public static readonly string version = "b1.4.1.20";
 
 
@@ -43,8 +47,7 @@ namespace darts_hub.control
         /// </summary>
         private static readonly UpdateSource[] updateSources = new[]
         {
-            new UpdateSource("lbormann/darts-hub"),
-            new UpdateSource("Peschi90/darts-hub")
+            new UpdateSource("lbormann/darts-hub")
         };
 
         // Kept for backward compatibility with existing external references.

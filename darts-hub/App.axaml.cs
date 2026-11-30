@@ -58,6 +58,13 @@ namespace darts_hub
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
+#if V2_MIGRATION_RELEASE
+                if (AutomaticV2Upgrade.TryConfigure(desktop))
+                {
+                    base.OnFrameworkInitializationCompleted();
+                    return;
+                }
+#endif
                 var (countdownSeconds, windowX, windowY) = LoadSplashConfig();
 
                 if (countdownSeconds > 0)

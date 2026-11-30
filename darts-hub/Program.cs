@@ -128,6 +128,28 @@ namespace darts_hub
                 }
 
                 // Process command line arguments
+#if V2_MIGRATION_RELEASE
+                if (args.Length == 1 && args[0] == "--migrate-to-v2")
+                {
+                    using var migrationLock = new Mutex(true, "DartsHub-UniqueMutexName", out var canMigrate);
+                    if (!canMigrate)
+                    {
+                        Console.Error.WriteLine("Darts-Hub v1 zuerst beenden / Close Darts-Hub v1 first.");
+                        return 1;
+                    }
+                    try
+                    {
+                        await control.AutomaticV2Upgrade.RunAsync(control.Helper.GetAppBasePath(), terminal: true,
+                            new Progress<string>(Console.WriteLine));
+                        return 0;
+                    }
+                    catch (Exception ex) when (ex is PlatformNotSupportedException or System.IO.IOException)
+                    {
+                        Console.Error.WriteLine(ex.Message);
+                        return 1;
+                    }
+                }
+#endif
                 bool shouldStartGui = await ShouldStartGui(args);
                 
                 if (!shouldStartGui)

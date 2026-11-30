@@ -4,7 +4,7 @@ on:
   push:
     tags:
     - 'no*' # Push events to matching b*, i.e. b1.0, b20.15.10
-  workflow_dispatch: # Ermöglicht manuellen Start
+  workflow_dispatch: # ErmÃ¶glicht manuellen Start
     inputs:
       tag_name:
         description: 'Beta tag name for the release (e.g., b1.0.0)'
@@ -35,7 +35,7 @@ jobs:
           fi
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           
-          # Extrahiere Changelog für die spezifische Version (CRLF/BOM-sicher, toleriert Leerzeichen)
+          # Extrahiere Changelog fÃ¼r die spezifische Version (CRLF/BOM-sicher, toleriert Leerzeichen)
           if [ -f "CHANGELOG.md" ]; then
             CHANGELOG=$(awk -v ver="$VERSION" '
               NR==1 { sub(/^\xef\xbb\xbf/, "") }  # entferne UTF-8 BOM falls vorhanden
@@ -46,7 +46,7 @@ jobs:
             ' CHANGELOG.md)
             
             if [ -n "$CHANGELOG" ]; then
-              # Escape Zeichen für GitHub Output aber behalte Markdown-Formatierung
+              # Escape Zeichen fÃ¼r GitHub Output aber behalte Markdown-Formatierung
               CHANGELOG="${CHANGELOG//'%'/'%25'}"
               CHANGELOG="${CHANGELOG//$'\n'/'%0A'}"
               CHANGELOG="${CHANGELOG//$'\r'/'%0D'}"
@@ -277,6 +277,7 @@ jobs:
 
   # CREATE RELEASE
   create-release:
+    if: github.ref_name != 'b2.0.2.7' && inputs.tag_name != 'b2.0.2.7'
     needs: [extract-changelog, build-macos, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
@@ -295,7 +296,7 @@ jobs:
           fi
 
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_info.outputs.tag_name }}
           name: ${{ steps.release_info.outputs.release_name }}

@@ -1,4 +1,4 @@
-﻿using darts_hub.control;
+using darts_hub.control;
 using System;
 using System.ComponentModel;
 using System.IO.Compression;
@@ -203,7 +203,7 @@ namespace darts_hub.model
                 else if (ext == ".gz")
                 {
                     using (FileStream stream = File.OpenRead(downloadPathFile))
-                    using (var reader = ReaderFactory.Open(stream))
+                    using (var reader = ReaderFactory.OpenReader(stream))
                     {
                         while (reader.MoveToNextEntry())
                         {
