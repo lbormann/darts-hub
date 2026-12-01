@@ -17,7 +17,7 @@ namespace DartsHub.V1Upgrade;
 public static class UpgradeToV2
 {
     public const string Repository = "Peschi90/Darts-Hub-2.0";
-    public const string TargetRelease = "v0.1.0-beta.71";
+    public const string TargetRelease = "v0.1.0-beta.72";
     public const int Protocol = 2;
     const string ReadyFileVariable = "DARTSHUB_V1_HANDOFF_READY_FILE";
     public static string ExecutableRelativePath() => OperatingSystem.IsWindows() ? "DartsHub.exe" :
@@ -155,7 +155,13 @@ public static class UpgradeToV2
             var report = JsonNode.Parse(File.ReadAllText(Path.Combine(data, "migration-report.json")));
             if (report?["protocol"]?.GetValue<int>() != Protocol || report["ready"]?.GetValue<bool>() != true)
                 throw new InvalidDataException("The offline import did not produce a valid report.");
-            var missingPathsNotice = FormatMissingPaths(report["skippedPaths"] as JsonArray);
+            var notices = new List<string>();
+            if (FormatMissingPaths(report["skippedPaths"] as JsonArray) is { } missingPaths) notices.Add(missingPaths);
+            var unreadableJson = (report["opaqueLegacyFiles"]?.GetValue<int>() ?? 0) +
+                (report["unreadableMediaJson"]?.GetValue<int>() ?? 0);
+            if (unreadableJson > 0) notices.Add(
+                $"Fehlerhafte JSON-Begleitdateien wurden unverändert gesichert ({unreadableJson}). / " +
+                $"Malformed auxiliary JSON files were preserved unchanged ({unreadableJson}).");
             foreach (var warning in report["warnings"]?.AsArray() ?? new JsonArray())
                 progress?.Report("Hinweis / Notice: " + warning?.GetValue<string>());
             foreach (var entry in Directory.EnumerateFileSystemEntries(package))
@@ -177,9 +183,8 @@ public static class UpgradeToV2
             foreach (var destination in destinations.Where(destination => destination.HasBackup))
                 progress?.Report("Sicherung / Backup: " + destination.BackupPath);
             using (File.Open(Path.Combine(source, ".dartshub-v2-handoff"), FileMode.CreateNew)) { }
-            var autostartNotice = await TransferAutostartAsync(installed, source);
-            return new(installed, missingPathsNotice == null ? autostartNotice :
-                autostartNotice == null ? missingPathsNotice : missingPathsNotice + Environment.NewLine + Environment.NewLine + autostartNotice);
+            if (await TransferAutostartAsync(installed, source) is { } autostartNotice) notices.Add(autostartNotice);
+            return new(installed, notices.Count == 0 ? null : string.Join(Environment.NewLine + Environment.NewLine, notices));
         }
         catch (Exception error)
         {

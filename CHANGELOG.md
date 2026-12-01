@@ -2,6 +2,8 @@
 ### Darts-Hub 2.0
 - Nach einem erfolgreichen Umstieg wechselt ein vorhandener Benutzer-Autostart von Hub 1 zu Hub 2.
 - After a successful upgrade, an existing Hub 1 user autostart entry transfers to Hub 2.
+- Beschädigte Begleitdateien stoppen den Umstieg nicht mehr. Fehler in der eigentlichen Konfiguration stehen genauer im Migrationsbericht.
+- Damaged auxiliary files no longer stop migration. Configuration errors are easier to pinpoint in the migration report.
 
 ## b2.0.2.9
 ### Darts-Hub 2.0
