@@ -1,3 +1,8 @@
+## b2.0.2.11
+### Darts-Hub 2.0
+- Der Umstieg archiviert alte Caller- und Extern-Einstellungen geschützt und nennt im Bericht die betroffenen Module und Argumente.
+- The upgrade stores retired Caller and Extern settings in the protected archive and names the affected modules and arguments in the report.
+
 ## b2.0.2.10
 ### Darts-Hub 2.0
 - Nach einem erfolgreichen Umstieg wechselt ein vorhandener Benutzer-Autostart von Hub 1 zu Hub 2.

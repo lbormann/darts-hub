@@ -17,7 +17,7 @@ namespace DartsHub.V1Upgrade;
 public static class UpgradeToV2
 {
     public const string Repository = "Peschi90/Darts-Hub-2.0";
-    public const string TargetRelease = "v0.1.0-beta.72";
+    public const string TargetRelease = "v0.1.0-beta.73";
     public const int Protocol = 2;
     const string ReadyFileVariable = "DARTSHUB_V1_HANDOFF_READY_FILE";
     public static string ExecutableRelativePath() => OperatingSystem.IsWindows() ? "DartsHub.exe" :
@@ -157,6 +157,12 @@ public static class UpgradeToV2
                 throw new InvalidDataException("The offline import did not produce a valid report.");
             var notices = new List<string>();
             if (FormatMissingPaths(report["skippedPaths"] as JsonArray) is { } missingPaths) notices.Add(missingPaths);
+            if (FormatReportedSettings(report["archivedSettings"] as JsonArray,
+                    "Diese alten Caller- und Extern-Einstellungen wurden geschützt archiviert. / These legacy Caller and Extern settings were saved in the protected archive.") is { } archived)
+                notices.Add(archived);
+            if (FormatReportedSettings(report["issues"] as JsonArray,
+                    "Diese Einstellungen konnten nicht übernommen werden. / These settings could not be migrated.") is { } issues)
+                notices.Add(issues);
             var unreadableJson = (report["opaqueLegacyFiles"]?.GetValue<int>() ?? 0) +
                 (report["unreadableMediaJson"]?.GetValue<int>() ?? 0);
             if (unreadableJson > 0) notices.Add(
@@ -232,14 +238,17 @@ public static class UpgradeToV2
             "Autostart could not be transferred. Check the original entry and the Hub 2 autostart setting.";
     }
 
-    internal static string? FormatMissingPaths(JsonArray? paths)
+    internal static string? FormatMissingPaths(JsonArray? paths) => FormatReportedSettings(paths,
+        "Diese Pfade konnten nicht übernommen werden. / These paths could not be migrated.");
+
+    private static string? FormatReportedSettings(JsonArray? entries, string heading)
     {
-        var settings = paths?.OfType<JsonObject>()
-            .Select(path => $"{path["App"]} · {path["Argument"]}")
+        var settings = entries?.OfType<JsonObject>()
+            .Select(entry => string.Join(" · ", new[] { (string?)entry["App"], (string?)entry["Argument"] }
+                .Where(part => !string.IsNullOrWhiteSpace(part))))
+            .Where(setting => setting.Length > 0)
             .Distinct().ToArray() ?? Array.Empty<string>();
-        return settings.Length == 0 ? null :
-            "Diese Pfade konnten nicht übernommen werden. / These paths could not be migrated." +
-            Environment.NewLine + string.Join(Environment.NewLine, settings);
+        return settings.Length == 0 ? null : heading + Environment.NewLine + string.Join(Environment.NewLine, settings);
     }
 
     static void EnsureHub2Stopped()
