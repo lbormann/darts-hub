@@ -25,7 +25,7 @@ V1_ARTIFACTS = {
 }
 PROTECTED = {
     "config.json", "profiles.json", "apps-downloadable.json", "apps-installable.json",
-    "apps-local.json", "apps-open.json", ".dartshub-v2-handoff",
+    "apps-local.json", "apps-open.json", "logging-config.json", ".dartshub-v2-handoff",
 }
 
 

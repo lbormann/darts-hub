@@ -73,7 +73,7 @@
       <Content Include="control\wizard\WizardArgumentsConfig.json">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </Content>
-      <Content Include="logging-config.json">
+      <Content Include="logging-config.json" Condition="'$(DartsHubMigrationRelease)' != 'true'">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </Content>
       <!-- Copy all configuration files from configs/ directory -->

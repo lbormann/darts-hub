@@ -17,7 +17,7 @@ namespace DartsHub.V1Upgrade;
 public static class UpgradeToV2
 {
     public const string Repository = "Peschi90/Darts-Hub-2.0";
-    public const string TargetRelease = "v0.1.0-beta.73";
+    public const string TargetRelease = "v0.1.0-beta.75";
     public const int Protocol = 2;
     const string ReadyFileVariable = "DARTSHUB_V1_HANDOFF_READY_FILE";
     public static string ExecutableRelativePath() => OperatingSystem.IsWindows() ? "DartsHub.exe" :
@@ -95,6 +95,7 @@ public static class UpgradeToV2
             if (confirmReplacement == null)
                 throw new IOException("An existing Hub 2 directory requires confirmation: " + string.Join(", ", occupied));
             if (!await confirmReplacement(occupied)) return null;
+            EnsureHub2Stopped();
         }
         var work=Path.Combine(Path.GetDirectoryName(target)!,".dartshub-v1-upgrade-"+operation);Directory.CreateDirectory(work);
         // Keep the private, uniquely named download cache for diagnosis. Never recursively delete a computed installation path.
@@ -157,12 +158,16 @@ public static class UpgradeToV2
                 throw new InvalidDataException("The offline import did not produce a valid report.");
             var notices = new List<string>();
             if (FormatMissingPaths(report["skippedPaths"] as JsonArray) is { } missingPaths) notices.Add(missingPaths);
-            if (FormatReportedSettings(report["archivedSettings"] as JsonArray,
-                    "Diese alten Caller- und Extern-Einstellungen wurden geschützt archiviert. / These legacy Caller and Extern settings were saved in the protected archive.") is { } archived)
+            if (FormatReportedSettings((report["archivedSettings"] as JsonArray)?.OfType<JsonObject>(),
+                    "Diese alten Einstellungen wurden geschützt archiviert. / These legacy settings were saved in the protected archive.") is { } archived)
                 notices.Add(archived);
-            if (FormatReportedSettings(report["issues"] as JsonArray,
-                    "Diese Einstellungen konnten nicht übernommen werden. / These settings could not be migrated.") is { } issues)
+            var reportedIssues = report["issues"]?.AsArray().OfType<JsonObject>().ToArray() ?? Array.Empty<JsonObject>();
+            if (FormatReportedSettings(reportedIssues.Where(issue => (string?)issue["Result"] != "MissingBrowser"),
+                    "Diese Einstellungen wurden beim Umstieg ausgelassen. / These settings were skipped during migration.") is { } issues)
                 notices.Add(issues);
+            if (FormatReportedSettings(reportedIssues.Where(issue => (string?)issue["Result"] == "MissingBrowser"),
+                    "Für diese Webseiten fehlt der gewählte Browser. / These websites require the selected browser.") is { } browsers)
+                notices.Add(browsers);
             var unreadableJson = (report["opaqueLegacyFiles"]?.GetValue<int>() ?? 0) +
                 (report["unreadableMediaJson"]?.GetValue<int>() ?? 0);
             if (unreadableJson > 0) notices.Add(
@@ -185,10 +190,14 @@ public static class UpgradeToV2
             start.Environment[ReadyFileVariable] = readyFile;
             progress?.Report("Ersten Start prüfen / Confirming first startup");
             child = Process.Start(start) ?? throw new IOException("Could not start v2.");
-            await WaitForStartupAsync(child, readyFile, ct);
+            try { await WaitForStartupAsync(child, readyFile, ct); }
+            catch (Exception error) when (error is IOException or TimeoutException)
+            {
+                throw new FirstStartupException(error);
+            }
             foreach (var destination in destinations.Where(destination => destination.HasBackup))
                 progress?.Report("Sicherung / Backup: " + destination.BackupPath);
-            using (File.Open(Path.Combine(source, ".dartshub-v2-handoff"), FileMode.CreateNew)) { }
+            using (File.Open(Path.Combine(source, ".dartshub-v2-handoff"), FileMode.OpenOrCreate)) { }
             if (await TransferAutostartAsync(installed, source) is { } autostartNotice) notices.Add(autostartNotice);
             return new(installed, notices.Count == 0 ? null : string.Join(Environment.NewLine + Environment.NewLine, notices));
         }
@@ -217,6 +226,8 @@ public static class UpgradeToV2
             var reportLocation = File.Exists(failedReport)
                 ? "Migrationsbericht / Migration report: " + failedReport
                 : "Kein Migrationsbericht erstellt. / No migration report was created.";
+            if (error is FirstStartupException)
+                reportLocation = error.Message + Environment.NewLine + reportLocation;
             throw new IOException(reportLocation, error);
         }
         finally { child?.Dispose(); }
@@ -238,13 +249,20 @@ public static class UpgradeToV2
             "Autostart could not be transferred. Check the original entry and the Hub 2 autostart setting.";
     }
 
-    internal static string? FormatMissingPaths(JsonArray? paths) => FormatReportedSettings(paths,
+    private sealed class FirstStartupException : IOException
+    {
+        public FirstStartupException(Exception error) : base(
+            "Der Import war erfolgreich, aber Hub 2 hat seinen ersten Start nicht bestätigt. Prüfe, ob noch ein Hub-2-Dienst läuft. / " +
+            "The import succeeded, but Hub 2 did not confirm its first startup. Check for an existing Hub 2 service.", error) { }
+    }
+
+    internal static string? FormatMissingPaths(JsonArray? paths) => FormatReportedSettings(paths?.OfType<JsonObject>(),
         "Diese Pfade konnten nicht übernommen werden. / These paths could not be migrated.");
 
-    private static string? FormatReportedSettings(JsonArray? entries, string heading)
+    private static string? FormatReportedSettings(IEnumerable<JsonObject>? entries, string heading)
     {
-        var settings = entries?.OfType<JsonObject>()
-            .Select(entry => string.Join(" · ", new[] { (string?)entry["App"], (string?)entry["Argument"] }
+        var settings = entries?
+            .Select(entry => string.Join(" · ", new[] { (string?)entry["LegacyApp"] ?? (string?)entry["App"], (string?)entry["Argument"] }
                 .Where(part => !string.IsNullOrWhiteSpace(part))))
             .Where(setting => setting.Length > 0)
             .Distinct().ToArray() ?? Array.Empty<string>();

@@ -1,3 +1,10 @@
+## b2.0.2.12
+### Darts-Hub 2.0
+- Die Brücke installiert Hub 2 Beta 75. Der Umstieg erkennt ältere Effekt- und Sprachoptionen und erhält gleichnamige eigene Anwendungen und Webseiten als getrennte Einträge.
+- Wenn der Import abgeschlossen ist und Hub 2 seinen ersten Start nicht bestätigt, zeigt die Brücke diesen Unterschied an. Bei einer fehlenden Zielinstallation kann der Umstieg erneut versucht werden. Die bisherige Protokollkonfiguration bleibt beim Brückenupdate erhalten.
+- The bridge installs Hub 2 Beta 75. The upgrade recognizes older effect and voice options and preserves separate custom applications and websites with matching names.
+- The bridge reports when import finished but Hub 2 could not confirm its first startup. If the destination installation is missing, migration can be retried. The bridge update preserves existing logging settings.
+
 ## b2.0.2.11
 ### Darts-Hub 2.0
 - Der Umstieg archiviert alte Caller- und Extern-Einstellungen geschützt und nennt im Bericht die betroffenen Module und Argumente.

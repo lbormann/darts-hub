@@ -18,7 +18,8 @@ internal static class AutomaticV2Upgrade
         Func<IReadOnlyList<string>, Task<bool>> confirmReplacement, Func<string, Task>? showNotice = null)
     {
         var marker = Path.Combine(source, ".dartshub-v2-handoff");
-        if (!File.Exists(marker))
+        var executable = Path.Combine(UpgradeToV2.DefaultInstallation(), UpgradeToV2.ExecutableRelativePath());
+        if (!File.Exists(marker) || !File.Exists(executable))
         {
             var result = await UpgradeToV2.UpgradeAsync(source, terminal, progress,
                 confirmReplacement: confirmReplacement);
@@ -34,9 +35,6 @@ internal static class AutomaticV2Upgrade
             return result != null;
         }
 
-        var executable = Path.Combine(UpgradeToV2.DefaultInstallation(), UpgradeToV2.ExecutableRelativePath());
-        if (!File.Exists(executable))
-            throw new FileNotFoundException("The migrated v2 installation is no longer present.");
         if (IsRunning(executable)) return true;
         var start = new ProcessStartInfo(executable)
         {
