@@ -1,3 +1,8 @@
+## b2.0.2.13
+### Darts-Hub 2.0
+- Die Brücke installiert Hub 2 Beta 76. Einzelne fehlerhafte Optionen stoppen den Umstieg nicht mehr. Die Meldung nennt angepasste und ausgelassene Einstellungen und zeigt den Pfad zum Bericht.
+- The bridge installs Hub 2 Beta 76. Individual invalid options no longer stop migration. The notice lists adjusted and skipped settings and shows where to find the report.
+
 ## b2.0.2.12
 ### Darts-Hub 2.0
 - Die Brücke installiert Hub 2 Beta 75. Der Umstieg erkennt ältere Effekt- und Sprachoptionen und erhält gleichnamige eigene Anwendungen und Webseiten als getrennte Einträge.

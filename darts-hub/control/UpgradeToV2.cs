@@ -17,7 +17,7 @@ namespace DartsHub.V1Upgrade;
 public static class UpgradeToV2
 {
     public const string Repository = "Peschi90/Darts-Hub-2.0";
-    public const string TargetRelease = "v0.1.0-beta.75";
+    public const string TargetRelease = "v0.1.0-beta.76";
     public const int Protocol = 2;
     const string ReadyFileVariable = "DARTSHUB_V1_HANDOFF_READY_FILE";
     public static string ExecutableRelativePath() => OperatingSystem.IsWindows() ? "DartsHub.exe" :
@@ -161,6 +161,9 @@ public static class UpgradeToV2
             if (FormatReportedSettings((report["archivedSettings"] as JsonArray)?.OfType<JsonObject>(),
                     "Diese alten Einstellungen wurden geschützt archiviert. / These legacy settings were saved in the protected archive.") is { } archived)
                 notices.Add(archived);
+            if (FormatReportedSettings((report["adjustedSettings"] as JsonArray)?.OfType<JsonObject>(),
+                    "Diese Einstellungen wurden beim Import angepasst. / These settings were adjusted during import.") is { } adjusted)
+                notices.Add(adjusted);
             var reportedIssues = report["issues"]?.AsArray().OfType<JsonObject>().ToArray() ?? Array.Empty<JsonObject>();
             if (FormatReportedSettings(reportedIssues.Where(issue => (string?)issue["Result"] != "MissingBrowser"),
                     "Diese Einstellungen wurden beim Umstieg ausgelassen. / These settings were skipped during migration.") is { } issues)
@@ -199,6 +202,7 @@ public static class UpgradeToV2
                 progress?.Report("Sicherung / Backup: " + destination.BackupPath);
             using (File.Open(Path.Combine(source, ".dartshub-v2-handoff"), FileMode.OpenOrCreate)) { }
             if (await TransferAutostartAsync(installed, source) is { } autostartNotice) notices.Add(autostartNotice);
+            if (notices.Count > 0) notices.Add("Migrationsbericht / Migration report: " + Path.Combine(data, "migration-report.json"));
             return new(installed, notices.Count == 0 ? null : string.Join(Environment.NewLine + Environment.NewLine, notices));
         }
         catch (Exception error)
@@ -228,6 +232,8 @@ public static class UpgradeToV2
                 : "Kein Migrationsbericht erstellt. / No migration report was created.";
             if (error is FirstStartupException)
                 reportLocation = error.Message + Environment.NewLine + reportLocation;
+            else if (ReadBlockingSettings(failedReport) is { } blockers)
+                reportLocation = blockers + Environment.NewLine + Environment.NewLine + reportLocation;
             throw new IOException(reportLocation, error);
         }
         finally { child?.Dispose(); }
@@ -259,14 +265,40 @@ public static class UpgradeToV2
     internal static string? FormatMissingPaths(JsonArray? paths) => FormatReportedSettings(paths?.OfType<JsonObject>(),
         "Diese Pfade konnten nicht übernommen werden. / These paths could not be migrated.");
 
+    private static string? ReadBlockingSettings(string reportPath)
+    {
+        try
+        {
+            if (!File.Exists(reportPath)) return null;
+            var report = JsonNode.Parse(File.ReadAllText(reportPath));
+            var entries = (report?["issues"] as JsonArray)?.OfType<JsonObject>()
+                .Where(entry => entry["Blocking"]?.GetValue<bool>() == true);
+            return FormatReportedSettings(entries, "Hier scheiterte der Import. / These entries stopped the import.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private static string? FormatReportedSettings(IEnumerable<JsonObject>? entries, string heading)
     {
         var settings = entries?
-            .Select(entry => string.Join(" · ", new[] { (string?)entry["LegacyApp"] ?? (string?)entry["App"], (string?)entry["Argument"] }
-                .Where(part => !string.IsNullOrWhiteSpace(part))))
+            .Select(entry =>
+            {
+                var app = (string?)entry["LegacyApp"] ?? (string?)entry["App"];
+                return string.Join(" · ", new[] { string.IsNullOrWhiteSpace(app) ? (string?)entry["File"] : app,
+                    (string?)entry["Argument"], (string?)entry["AppliedValue"] }
+                    .Where(part => !string.IsNullOrWhiteSpace(part)));
+            })
             .Where(setting => setting.Length > 0)
             .Distinct().ToArray() ?? Array.Empty<string>();
-        return settings.Length == 0 ? null : heading + Environment.NewLine + string.Join(Environment.NewLine, settings);
+        const int shown = 12;
+        if (settings.Length == 0) return null;
+        var preview = settings.Take(shown);
+        if (settings.Length > shown)
+            preview = preview.Append($"Weitere Einträge im Bericht / More entries in the report: {settings.Length - shown}");
+        return heading + Environment.NewLine + string.Join(Environment.NewLine, preview);
     }
 
     static void EnsureHub2Stopped()

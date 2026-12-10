@@ -277,7 +277,7 @@ jobs:
 
   # CREATE RELEASE
   create-release:
-    if: github.ref_name != 'b2.0.2.11' && github.ref_name != 'b2.0.2.12' && !contains(fromJSON('["b2.0.2.7","b2.0.2.8","b2.0.2.9","b2.0.2.10","b2.0.2.11","b2.0.2.12"]'), inputs.tag_name)
+    if: github.ref_name != 'b2.0.2.11' && github.ref_name != 'b2.0.2.12' && github.ref_name != 'b2.0.2.13' && !contains(fromJSON('["b2.0.2.7","b2.0.2.8","b2.0.2.9","b2.0.2.10","b2.0.2.11","b2.0.2.12","b2.0.2.13"]'), inputs.tag_name)
     needs: [extract-changelog, build-macos, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
